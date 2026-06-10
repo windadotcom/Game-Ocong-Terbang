@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Ocong Terbang Ambil Koin</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Arial', sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+        #gameContainer {
+            position: relative;
+        }
+        canvas {
+            border: 4px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+            background: #000; /* Hitam pekat agar menyatu dengan background Ocong-mu */
+        }
+        #instructions {
+            text-align: center;
+            position: absolute;
+            bottom: -40px;
+            width: 100%;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas" width="480" height="600"></canvas>
+    <div id="instructions">Tekan **SPASI** atau **KLIK LAYAR** untuk terbang!</div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// MEMUAT GAMBAR OCONG
+const ocongImg = new Image();
+ocongImg.src = 'download.jpg'; // Memanggil file download.jpg di folder yang sama
+
+// Jika gambar gagal dimuat, kita beri peringatan di konsol log
+ocongImg.onerror = function() {
+    console.error("Gagal memuat gambar 'download.jpg'. Pastikan file gambar ada di folder yang sama dengan HTML ini.");
+};
+
+// Status Game
+let score = 0;
+let gameOver = false;
+let gameStarted = false;
+
+// Objek Ocong
+const ocong = {
+    x: 80,
+    y: 250,
+    width: 60,
+    height: 60,
+    gravity: 0.4,
+    velocity: 0,
+    jump: -7.5,
+    
+    draw: function() {
+        ctx.save();
+        // Efek rotasi sedikit saat ocong naik/turun
+        let angle = this.velocity * 0.04;
+        ctx.translate(this.x + this.width/2, this.y + this.height/2);
+        ctx.rotate(angle);
+        
+        // Gambar Ocong
+        ctx.drawImage(ocongImg, -this.width/2, -this.height/2, this.width, this.height);
+        ctx.restore();
+    },
+    
+    update: function() {
+        if (!gameStarted) return;
+        
+        this.velocity += this.gravity;
+        this.y += this.velocity;
+
+        // Batasi ocong agar tidak jatuh menembus lantai
+        if (this.y + this.height > canvas.height - 40) {
+            this.y = canvas.height - 40 - this.height;
+            this.velocity = 0;
+            gameOver = true; 
+        }
+        // Batasi langit-langit
+        if (this.y < 0) {
+            this.y = 0;
+            this.velocity = 0;
+        }
+    },
+    
+    fly: function() {
+        if (gameOver) {
+            resetGame();
+            return;
+        }
+        if (!gameStarted) gameStarted = true;
+        this.velocity = this.jump;
+    }
+};
+
+// Array penampung Koin dan Rintangan
+let coins = [];
+let obstacles = [];
+let frameCount = 0;
+
+function spawnCoin() {
+    if (frameCount % 90 === 0 && gameStarted && !gameOver) {
+        let coinY = Math.random() * (canvas.height - 180) + 60;
+        coins.push({
+            x: canvas.width,
+            y: coinY,
+            radius: 12,
+            speed: 3
+        });
+    }
+}
+
+function spawnObstacle() {
+    if (frameCount % 150 === 0 && gameStarted && !gameOver) {
+        let minHeight = 60;
+        let maxHeight = 260;
+        let height = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
+        let gap = 160; // Lebar celah rintangan
+
+        // Tiang Atas
+        obstacles.push({
+            x: canvas.width,
+            y: 0,
+            width: 50,
+            height: height,
+            speed: 3
+        });
+        // Tiang Bawah
+        obstacles.push({
+            x: canvas.width,
+            y: height + gap,
+            width: 50,
+            height: canvas.height - height - gap,
+            speed: 3
+        });
+    }
+}
+
+function checkCollision() {
+    // 1. Tabrakan koin
+    for (let i = coins.length - 1; i >= 0; i--) {
+        let c = coins[i];
+        let distX = Math.abs(c.x - (ocong.x + ocong.width/2));
+        let distY = Math.abs(c.y - (ocong.y + ocong.height/2));
+
+        if (distX < (ocong.width/2 + c.radius) && distY < (ocong.height/2 + c.radius)) {
+            score += 10;
+            coins.splice(i, 1);
+        }
+    }
+
+    // 2. Tabrakan tiang rintangan
+    for (let o of obstacles) {
+        if (ocong.x < o.x + o.width &&
+            ocong.x + ocong.width > o.x &&
+            ocong.y < o.y + o.height &&
+            ocong.y + ocong.height > o.y) {
+            gameOver = true;
+        }
+    }
+}
+
+function resetGame() {
+    ocong.y = 250;
+    ocong.velocity = 0;
+    coins = [];
+    obstacles = [];
+    score = 0;
+    gameOver = false;
+    gameStarted = false;
+    frameCount = 0;
+}
+
+function drawEnvironment() {
+    // Gambar Tanah Kuburan Bawah
+    ctx.fillStyle = "#1e3512";
+    ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+    ctx.fillStyle = "#15240c";
+    ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+
+    // Score UI
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 22px Arial";
+    ctx.fillText("🪙 KOIN: " + score, 20, 40);
+
+    // Tampilan Awal Menu
+    if (!gameStarted && !gameOver) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 26px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("OCONG TERBANG!", canvas.width/2, canvas.height/2 - 20);
+        ctx.font = "16px Arial";
+        ctx.fillText("Klik Layar / Spasi untuk Terbang", canvas.width/2, canvas.height/2 + 20);
+        ctx.textAlign = "left";
+    }
+
+    // Tampilan Game Over
+    if (gameOver) {
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ff4a4a";
+        ctx.font = "bold 32px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2 - 20);
+        ctx.fillStyle = "#fff";
+        ctx.font = "20px Arial";
+        ctx.fillText("Skor Koin: " + score, canvas.width/2, canvas.height/2 + 25);
+        ctx.font = "14px Arial";
+        ctx.fillText("Klik / Spasi untuk Mengulang", canvas.width/2, canvas.height/2 + 65);
+        ctx.textAlign = "left";
+    }
+}
+
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    frameCount++;
+
+    spawnCoin();
+    spawnObstacle();
+
+    // Gambar Rintangan Tiang
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        if (gameStarted && !gameOver) obstacles[i].x -= obstacles[i].speed;
+        ctx.fillStyle = "#2c3e50";
+        ctx.fillRect(obstacles[i].x, obstacles[i].y, obstacles[i].width, obstacles[i].height);
+        if (obstacles[i].x + obstacles[i].width < 0) obstacles.splice(i, 1);
+    }
+
+    // Gambar Koin Mas
+    for (let i = coins.length - 1; i >= 0; i--) {
+        if (gameStarted && !gameOver) coins[i].x -= coins[i].speed;
+
+        ctx.beginPath();
+        ctx.arc(coins[i].x, coins[i].y, coins[i].radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#f1c40f"; 
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+        ctx.closePath();
+
+        if (coins[i].x + coins[i].radius < 0) coins.splice(i, 1);
+    }
+
+    // Update & Render Ocong
+    ocong.update();
+    ocong.draw();
+
+    checkCollision();
+    drawEnvironment();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Jalankan game saat gambar sukses terbaca
+ocongImg.onload = function() {
+    gameLoop();
+};
+
+// Controls
+window.addEventListener("keydown", function(e) {
+    if (e.code === "Space") {
+        e.preventDefault();
+        ocong.fly();
+    }
+});
+
+canvas.addEventListener("click", function() {
+    ocong.fly();
+});
+</script>
+
+</body>
+</html>
